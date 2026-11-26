@@ -38,4 +38,11 @@ if errorlevel 1 (
 start "Grano productos 8081" /D "%~dp0" java -jar productos\target\grano-productos-0.1.0-exec.jar --spring.profiles.active=postgres,distribuido --grano.api=productos --spring.jpa.hibernate.ddl-auto=none --grano.cuentas-demo.enabled=false
 start "Grano clientes 8082" /D "%~dp0" java -jar clientes\target\grano-clientes-0.1.0-exec.jar --spring.profiles.active=postgres,distribuido --grano.api=clientes --spring.jpa.hibernate.ddl-auto=none --grano.cuentas-demo.enabled=false
 start "Grano pedidos 8083" /D "%~dp0" java -jar pedidos\target\grano-pedidos-0.1.0-exec.jar --spring.profiles.active=postgres,distribuido --grano.api=pedidos --spring.jpa.hibernate.ddl-auto=none --grano.cuentas-demo.enabled=false
+echo Esperando que respondan las tres APIs...
+powershell -NoProfile -Command "$puertos=@(8081,8082,8083); foreach($p in $puertos) { $limite=(Get-Date).AddSeconds(90); while (!(Test-NetConnection 127.0.0.1 -Port $p -InformationLevel Quiet)) { if ((Get-Date) -ge $limite) { exit 1 }; Start-Sleep -Seconds 2 } }; exit 0"
+if errorlevel 1 (
+  echo Una API no respondio. Revisa las ventanas Java antes de abrir React.
+  pause
+  exit /b 1
+)
 echo APIs iniciadas en los puertos 8080, 8081, 8082 y 8083.
