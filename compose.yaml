@@ -1,7 +1,6 @@
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: grano-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-grano}
@@ -19,3 +18,5 @@ services:
 
 volumes:
   grano-postgres-data:
+    external: true
+    name: backend_grano-postgres-data

@@ -19,7 +19,7 @@ docker compose up -d --wait
 mvn -f pom.xml package
 ```
 
-La API seguirá disponible en `http://127.0.0.1:8080`. El contenedor guarda los datos en el volumen `grano-postgres-data`, así que cerrar Docker Desktop o el backend no borra los registros. Los datos de H2 se conservan como respaldo y no se borran al iniciar PostgreSQL.
+Las APIs quedan disponibles en los puertos 8080 a 8083. PostgreSQL reutiliza el volumen local que ya existía, así que no pierdes los productos que creaste antes. Cerrar Docker Desktop o las ventanas Java no borra los datos. H2 también se conserva como respaldo.
 
 PostgreSQL parte con una base vacía. Las cuentas de demostración se crean al iniciar si todavía no existen, pero los productos, cuentas nuevas, pedidos y mensajes que quedaron en H2 no se copian. H2 y sus archivos siguen conservados. Las credenciales incluidas son solo para desarrollo local y el puerto de PostgreSQL queda accesible únicamente desde este equipo; cámbialas antes de usar la configuración fuera del PC.
 
