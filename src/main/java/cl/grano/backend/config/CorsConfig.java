@@ -17,8 +17,8 @@ public class CorsConfig implements WebMvcConfigurer {
   public void addCorsMappings(CorsRegistry registro) {
     registro.addMapping("/api/**")
         .allowedOrigins(origenes)
-        .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-        .allowedHeaders("Content-Type", "Accept", "X-CSRF-TOKEN")
-        .allowCredentials(true);
+        .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        .allowedHeaders("Content-Type", "Accept", "Authorization")
+        .allowCredentials(false);
   }
 }

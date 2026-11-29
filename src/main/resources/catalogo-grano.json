@@ -1,0 +1,74 @@
+[
+  {
+    "id": "grano-brasil",
+    "nombre": "Origen Brasil 250 g",
+    "categoria": "Café en grano",
+    "notas": "Chocolate, nueces y dulzor suave.",
+    "descripcion": "Chocolate, nueces y dulzor suave.",
+    "detalle": "Café de tueste medio en bolsa de 250 g. Disponible en grano o molido para filtro y prensa.",
+    "precio": 10990,
+    "precioAnterior": 12990,
+    "stock": 24,
+    "critico": 3,
+    "admiteMolienda": true,
+    "destacado": true,
+    "imagen": "/catalogo/brasil.png",
+    "galeria": [
+      "/catalogo/brasil-detalle.png"
+    ]
+  },
+  {
+    "id": "grano-descafeinado",
+    "nombre": "Descafeinado 250 g",
+    "categoria": "Café en grano",
+    "notas": "Sabor suave para una pausa sin apuro.",
+    "descripcion": "Sabor suave para una pausa sin apuro.",
+    "detalle": "Café descafeinado de tueste medio en bolsa de 250 g. Elige grano o molido según tu preparación.",
+    "precio": 11990,
+    "precioAnterior": 13990,
+    "stock": 18,
+    "critico": 3,
+    "admiteMolienda": true,
+    "destacado": true,
+    "imagen": "/catalogo/descafeinado.png",
+    "galeria": [
+      "/catalogo/descafeinado-detalle.png"
+    ]
+  },
+  {
+    "id": "grano-pack-regalo",
+    "nombre": "Pack Regalo Grano",
+    "categoria": "Packs",
+    "notas": "Dos cafés y una taza para regalar.",
+    "descripcion": "Dos cafés y una taza para regalar.",
+    "detalle": "Incluye dos bolsas de 250 g: Origen Brasil y Origen Colombia, más una taza de cerámica de 250 ml en caja kraft. Ambas bolsas se entregan en el formato elegido. Pack armado con stock propio.",
+    "precio": 29990,
+    "precioAnterior": 34990,
+    "stock": 10,
+    "critico": 3,
+    "admiteMolienda": true,
+    "destacado": true,
+    "imagen": "/catalogo/pack.png",
+    "galeria": [
+      "/catalogo/pack-detalle.png"
+    ]
+  },
+  {
+    "id": "grano-molinillo",
+    "nombre": "Molinillo manual verde",
+    "categoria": "Accesorios",
+    "notas": "Muele al momento y disfruta el aroma.",
+    "descripcion": "Muele al momento y disfruta el aroma.",
+    "detalle": "Molinillo manual con cuerpo metálico, manivela de acero y mango de madera. Capacidad aproximada de 20 g.",
+    "precio": 22990,
+    "precioAnterior": 26990,
+    "stock": 12,
+    "critico": 3,
+    "admiteMolienda": false,
+    "destacado": false,
+    "imagen": "/catalogo/molinillo.png",
+    "galeria": [
+      "/catalogo/molinillo-detalle.png"
+    ]
+  }
+]

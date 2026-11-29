@@ -6,6 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
+// Spring Data usa este repositorio para consultar y guardar registros.
 public interface CategoriaRepository extends JpaRepository<Categoria, String> {
   Optional<Categoria> findByClave(String clave);
   @Lock(LockModeType.PESSIMISTIC_WRITE)

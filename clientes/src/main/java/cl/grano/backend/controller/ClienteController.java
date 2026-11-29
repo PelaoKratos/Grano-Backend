@@ -10,10 +10,13 @@ import org.springframework.web.bind.annotation.*;
 
 // Conservamos /usuarios para que los formularios de React sigan funcionando.
 @RestController
-@RequestMapping("/api")
+@RequestMapping({"/api", "/api/v1"})
 public class ClienteController {
   private final UsuarioService cuentas;
   public ClienteController(UsuarioService cuentas) { this.cuentas = cuentas; }
+  @GetMapping("/usuarios/buscar")
+  public UsuarioService.ClienteVenta buscar(@RequestParam String consulta) { return cuentas.buscarCliente(consulta); }
+
   @GetMapping("/usuarios")
   public List<Publico> listar() { return cuentas.listar(); }
 

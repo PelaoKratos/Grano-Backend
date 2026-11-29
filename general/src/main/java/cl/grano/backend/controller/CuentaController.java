@@ -1,30 +1,49 @@
 package cl.grano.backend.controller;
 
+import cl.grano.backend.dto.DatosAutenticacion;
 import cl.grano.backend.dto.DatosCuenta.*;
+import cl.grano.backend.dto.DatosLogin;
+import cl.grano.backend.service.AutenticacionService;
 import cl.grano.backend.service.UsuarioService;
 import jakarta.validation.Valid;
-import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping({"/api", "/api/v1"})
 public class CuentaController {
   private final UsuarioService cuentas;
-  public CuentaController(UsuarioService cuentas) { this.cuentas = cuentas; }
+  private final AutenticacionService autenticacion;
+
+  public CuentaController(UsuarioService cuentas, AutenticacionService autenticacion) {
+    this.cuentas = cuentas;
+    this.autenticacion = autenticacion;
+  }
 
   @GetMapping("/auth/csrf")
-  public CsrfToken csrf(CsrfToken token) { return token; }
+  public java.util.Map<String, String> csrf() {
+    return java.util.Map.of("mensaje", "La API usa tokens Bearer.");
+  }
 
   @GetMapping("/auth/me")
   public Publico actual(Principal sesion) { return Publico.de(cuentas.buscar(sesion.getName())); }
 
   @PostMapping("/auth/registro")
   @ResponseStatus(HttpStatus.CREATED)
-  public Publico registrar(@Valid @RequestBody Registro datos) { return cuentas.registrar(datos, false); }
+  public DatosAutenticacion registrar(@Valid @RequestBody Registro datos) {
+    return autenticacion.registrar(datos);
+  }
+
+  @PostMapping("/auth/login")
+  public DatosAutenticacion ingresar(@Valid @RequestBody DatosLogin datos) {
+    return autenticacion.ingresar(datos.correo(), datos.contrasena());
+  }
+
+  @PostMapping("/auth/logout")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void salir() {}
 
   @PutMapping("/auth/perfil")
   public Publico perfil(@Valid @RequestBody Perfil datos, Principal sesion) {
@@ -33,12 +52,5 @@ public class CuentaController {
 
   @PostMapping("/auth/clave")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void clave(@Valid @RequestBody Clave datos, HttpServletRequest peticion) {
-    cuentas.cambiarClave(datos);
-    if (peticion.getUserPrincipal() != null && peticion.getUserPrincipal().getName().equalsIgnoreCase(datos.correo().trim())) {
-      if (peticion.getSession(false) != null) peticion.getSession(false).invalidate();
-      org.springframework.security.core.context.SecurityContextHolder.clearContext();
-    }
-  }
-
+  public void clave(@Valid @RequestBody Clave datos) { cuentas.cambiarClave(datos); }
 }

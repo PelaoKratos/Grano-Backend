@@ -1,7 +1,9 @@
 package cl.grano.backend.service;
 
 import cl.grano.backend.dto.DatosCuenta.*;
+import cl.grano.backend.model.Rol;
 import cl.grano.backend.model.Usuario;
+import cl.grano.backend.repository.RolRepository;
 import cl.grano.backend.repository.UsuarioRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -16,22 +18,40 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 public class UsuarioService {
   private final UsuarioRepository repositorio;
+  private final RolRepository roles;
   private final PasswordEncoder contrasenas;
 
-  public UsuarioService(UsuarioRepository repositorio, PasswordEncoder contrasenas) {
+  public UsuarioService(UsuarioRepository repositorio, RolRepository roles, PasswordEncoder contrasenas) {
     this.repositorio = repositorio;
+    this.roles = roles;
     this.contrasenas = contrasenas;
   }
 
+  // Buscamos la cuenta que corresponde al correo autenticado.
   public Usuario buscar(String correo) {
     return repositorio.findByCorreo(correo.trim().toLowerCase(Locale.ROOT))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicia sesión nuevamente."));
   }
 
+  public record ClienteVenta(String nombre, String correo, String telefono) {}
+
+  @Transactional(readOnly = true)
+  // Devolvemos solo nombre, correo y teléfono del cliente encontrado.
+  public ClienteVenta buscarCliente(String consulta) {
+    String texto = consulta.trim().toLowerCase(Locale.ROOT);
+    return repositorio.findAll().stream()
+        .filter(u -> u.activo && "comprador".equals(u.rol))
+        .filter(u -> u.correo.equalsIgnoreCase(texto) || (u.rut != null && u.rut.replace(".", "").replace("-", "").equalsIgnoreCase(texto.replace(".", "").replace("-", ""))))
+        .findFirst().map(u -> new ClienteVenta(u.nombre, u.correo, u.telefono))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No encontramos un cliente activo con ese correo o RUT."));
+  }
+
+  // Entregamos los datos públicos de las cuentas para administración.
   public List<Publico> listar() {
     return repositorio.findAll().stream().map(Publico::de).toList();
   }
 
+  // Validamos los datos y guardamos la contraseña como hash.
   public Publico registrar(Registro datos, boolean desdeAdmin) {
     String correo = datos.correo().trim().toLowerCase(Locale.ROOT);
     String rut = normalizarRut(datos.rut());
@@ -46,17 +66,19 @@ public class UsuarioService {
     usuario.nombre = datos.nombre().trim();
     usuario.correo = correo;
     usuario.rut = rut;
-    usuario.rol = rol;
+    usuario.asignarRol(obtenerRol(rol));
     usuario.contrasenaHash = contrasenas.encode(datos.contrasena());
     return Publico.de(repositorio.save(usuario));
   }
 
+  // Actualizamos los datos personales sin permitir cambiar el rol.
   public Publico guardarPerfil(String correo, Perfil datos) {
     Usuario usuario = buscar(correo);
     copiarPerfil(usuario, datos);
     return Publico.de(repositorio.save(usuario));
   }
 
+  // Aplicamos los cambios permitidos desde administración.
   public Publico editar(String id, Edicion datos, String correoAdmin) {
     Usuario usuario = repositorio.findById(id).orElseThrow(() ->
         new ResponseStatusException(HttpStatus.NOT_FOUND, "No encontramos esta cuenta."));
@@ -65,12 +87,15 @@ public class UsuarioService {
       fallar("No puedes desactivar ni cambiar el rol de esta cuenta.");
     }
     copiarPerfil(usuario, new Perfil(datos.nombre(), datos.telefono(), datos.direccion(), datos.comuna(), datos.region()));
-    usuario.rol = datos.rol();
+    boolean cambioRol = !usuario.rol.equals(datos.rol());
+    usuario.asignarRol(obtenerRol(datos.rol()));
+    if (cambioRol) usuario.versionSesion++;
     if (usuario.activo && !datos.activo()) usuario.versionSesion++;
     usuario.activo = datos.activo();
     return Publico.de(repositorio.save(usuario));
   }
 
+  // Comprobamos la clave actual e invalidamos los tokens anteriores.
   public void cambiarClave(Clave datos) {
     Usuario usuario = repositorio.findByCorreo(datos.correo().trim().toLowerCase(Locale.ROOT)).orElse(null);
     if (usuario == null || !usuario.activo || !contrasenas.matches(datos.actual(), usuario.contrasenaHash)) {
@@ -81,6 +106,11 @@ public class UsuarioService {
     usuario.contrasenaHash = contrasenas.encode(datos.nueva());
     usuario.versionSesion++;
     repositorio.save(usuario);
+  }
+
+  private Rol obtenerRol(String nombre) {
+    return roles.findByNombre(nombre).orElseThrow(() ->
+        new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige un rol válido."));
   }
 
   private void copiarPerfil(Usuario usuario, Perfil datos) {

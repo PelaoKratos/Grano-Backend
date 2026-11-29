@@ -24,6 +24,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class PedidoApiTest {
   @Autowired MockMvc api;
+  @Autowired cl.grano.backend.config.JwtService tokens;
+  private org.springframework.test.web.servlet.request.RequestPostProcessor cuentaJwt(String correo) {
+    return peticion -> {
+      peticion.addHeader("Authorization", "Bearer " + tokens.crear(usuarios.findByCorreo(correo).orElseThrow()));
+      return peticion;
+    };
+  }
+
   @Autowired ObjectMapper json;
   @Autowired ProductoRepository productos;
   @Autowired PedidoRepository pedidos;
@@ -58,7 +66,7 @@ class PedidoApiTest {
   }
 
   private org.springframework.test.web.servlet.ResultActions enviar(ObjectNode datos, String correo) throws Exception {
-    return api.perform(post("/api/pedidos").with(user(correo)).with(csrf())
+    return api.perform(post("/api/pedidos").with(cuentaJwt(correo)).with(csrf())
         .contentType(MediaType.APPLICATION_JSON).content(datos.toString()));
   }
 
@@ -130,22 +138,22 @@ class PedidoApiTest {
   @Test
   void compradorSoloVeSusPedidosYNoPuedeConsultarLosDeOtraCuenta() throws Exception {
     String id = crear();
-    api.perform(get("/api/pedidos").with(user("otro@grano.cl"))).andExpect(status().isOk()).andExpect(content().json("[]"));
-    api.perform(get("/api/pedidos/{id}", id).with(user("otro@grano.cl"))).andExpect(status().isNotFound());
-    api.perform(get("/api/pedidos/{id}", id).with(user("cliente@grano.cl"))).andExpect(status().isOk());
-    api.perform(get("/api/pedidos").with(user("cliente@grano.cl"))).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
+    api.perform(get("/api/pedidos").with(cuentaJwt("otro@grano.cl"))).andExpect(status().isOk()).andExpect(content().json("[]"));
+    api.perform(get("/api/pedidos/{id}", id).with(cuentaJwt("otro@grano.cl"))).andExpect(status().isNotFound());
+    api.perform(get("/api/pedidos/{id}", id).with(cuentaJwt("cliente@grano.cl"))).andExpect(status().isOk());
+    api.perform(get("/api/pedidos").with(cuentaJwt("cliente@grano.cl"))).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
   }
 
   @Test
   void adminYVendedorVenLosPedidosYPuedenActualizarEstados() throws Exception {
     String id = crear();
     for (String correo : new String[]{"admin@grano.cl", "venta@grano.cl"}) {
-      api.perform(get("/api/pedidos/{id}", id).with(user(correo))).andExpect(status().isOk());
-      api.perform(put("/api/pedidos/{id}/estado", id).with(user(correo)).with(csrf())
+      api.perform(get("/api/pedidos/{id}", id).with(cuentaJwt(correo))).andExpect(status().isOk());
+      api.perform(put("/api/pedidos/{id}/estado", id).with(cuentaJwt(correo)).with(csrf())
           .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En preparación\"}"))
           .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("En preparación"));
     }
-    api.perform(put("/api/pedidos/{id}/estado", id).with(user("venta@grano.cl")).with(csrf())
+    api.perform(put("/api/pedidos/{id}/estado", id).with(cuentaJwt("venta@grano.cl")).with(csrf())
         .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Entregado\"}"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("Entregado"));
     assertEquals(3, productos.findById("cafe").orElseThrow().getStock());
@@ -156,9 +164,9 @@ class PedidoApiTest {
     api.perform(get("/api/pedidos")).andExpect(status().isUnauthorized());
     for (String correo : new String[]{"admin@grano.cl", "venta@grano.cl"}) enviar(compra(), correo).andExpect(status().isForbidden());
     String id = crear();
-    api.perform(put("/api/pedidos/{id}/estado", id).with(user("cliente@grano.cl")).with(csrf())
+    api.perform(put("/api/pedidos/{id}/estado", id).with(cuentaJwt("cliente@grano.cl")).with(csrf())
         .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Entregado\"}")).andExpect(status().isForbidden());
-    api.perform(put("/api/pedidos/{id}/estado", id).with(user("admin@grano.cl")).with(csrf())
+    api.perform(put("/api/pedidos/{id}/estado", id).with(cuentaJwt("admin@grano.cl")).with(csrf())
         .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelado\"}")).andExpect(status().isBadRequest());
   }
 
@@ -166,7 +174,7 @@ class PedidoApiTest {
   void elComprobanteConservaNombrePrecioEImagenAunqueSeElimineElProducto() throws Exception {
     String id = crear();
     productos.deleteById("cafe");
-    api.perform(get("/api/pedidos/{id}", id).with(user("cliente@grano.cl"))).andExpect(status().isOk())
+    api.perform(get("/api/pedidos/{id}", id).with(cuentaJwt("cliente@grano.cl"))).andExpect(status().isOk())
         .andExpect(jsonPath("$.productos[0].nombre").value("cafe")).andExpect(jsonPath("$.productos[0].precio").value(10000))
         .andExpect(jsonPath("$.total").value(20000));
   }
@@ -197,5 +205,14 @@ class PedidoApiTest {
       Future<Integer> dos = ejecutor.submit(() -> { inicio.await(); return enviar(segundo, correo2).andReturn().getResponse().getStatus(); });
       inicio.countDown(); return List.of(uno.get(10, TimeUnit.SECONDS), dos.get(10, TimeUnit.SECONDS));
     } finally { ejecutor.shutdownNow(); }
+  }
+  @Test
+  void conservaFormatoYNoAceptaMoliendaEnOtrosProductos() throws Exception {
+    var cafe = productos.findById("cafe").orElseThrow(); cafe.setAdmiteMolienda(true); productos.save(cafe);
+    ObjectNode datos = compra(); ((ObjectNode) datos.withArray("productos").get(0)).put("formato", "Molido");
+    enviar(datos, "cliente@grano.cl").andExpect(status().isCreated()).andExpect(jsonPath("$.productos[0].formato").value("Molido"));
+    ObjectNode invalido = compra(); ((ObjectNode) invalido.withArray("productos").get(0)).put("id", "metodo").put("cantidad", 1).put("formato", "Molido");
+    enviar(invalido, "cliente@grano.cl").andExpect(status().isBadRequest());
+    assertEquals(1, productos.findById("metodo").orElseThrow().getStock());
   }
 }

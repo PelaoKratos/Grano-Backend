@@ -10,7 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/pedidos")
+@RequestMapping({"/api/pedidos", "/api/v1/pedidos"})
 public class PedidoController {
   private final PedidoService pedidos;
   public PedidoController(PedidoService pedidos) { this.pedidos = pedidos; }
@@ -21,6 +21,11 @@ public class PedidoController {
   @PostMapping
   public ResponseEntity<Publico> crear(@Valid @RequestBody Crear datos, Principal sesion) {
     Publico pedido = pedidos.crear(sesion.getName(), datos);
+    return ResponseEntity.created(URI.create("/api/pedidos/" + pedido.id())).body(pedido);
+  }
+  @PostMapping("/venta")
+  public ResponseEntity<Publico> vender(@Valid @RequestBody Venta datos, Principal sesion) {
+    Publico pedido = pedidos.vender(sesion.getName(), datos);
     return ResponseEntity.created(URI.create("/api/pedidos/" + pedido.id())).body(pedido);
   }
   @PutMapping("/{id}/estado")

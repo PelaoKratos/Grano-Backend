@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+// Spring Data usa este repositorio para consultar y guardar registros.
 public interface UsuarioRepository extends JpaRepository<Usuario, String> {
   Optional<Usuario> findByCorreo(String correo);
   boolean existsByRut(String rut);

@@ -1,6 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if not exist data mkdir data
+if not exist data\jwt-secret.txt powershell -NoProfile -Command "$b=New-Object byte[] 64; $r=[System.Security.Cryptography.RandomNumberGenerator]::Create(); $r.GetBytes($b); $r.Dispose(); [IO.File]::WriteAllText('data/jwt-secret.txt', [Convert]::ToBase64String($b))"
+set /p GRANO_JWT_SECRET=<data\jwt-secret.txt
 
 where docker >nul 2>nul
 if errorlevel 1 (

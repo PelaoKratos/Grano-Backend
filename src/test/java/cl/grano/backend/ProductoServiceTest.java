@@ -22,6 +22,8 @@ import static org.mockito.Mockito.*;
 class ProductoServiceTest {
   @Mock ProductoRepository repositorio;
   @Mock CategoriaRepository categorias;
+  @Mock cl.grano.backend.service.InventarioService inventario;
+  @Mock cl.grano.backend.repository.PedidoRepository pedidos;
   @InjectMocks ProductoService servicio;
 
   private Producto producto() {

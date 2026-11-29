@@ -32,6 +32,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class ProductoApiTest {
   @Autowired MockMvc api;
+  @Autowired cl.grano.backend.config.JwtService tokens;
+  private org.springframework.test.web.servlet.request.RequestPostProcessor cuentaJwt(String correo) {
+    return peticion -> {
+      peticion.addHeader("Authorization", "Bearer " + tokens.crear(usuarios.findByCorreo(correo).orElseThrow()));
+      return peticion;
+    };
+  }
+
   @Autowired ObjectMapper json;
   @Autowired ProductoRepository repositorio;
   @Autowired UsuarioRepository usuarios;
@@ -47,7 +55,7 @@ class ProductoApiTest {
     admin.rol = "admin";
     usuarios.save(admin);
     api = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity())
-        .defaultRequest(get("/").with(user("prueba@grano.cl").roles("admin")).with(csrf())).build();
+        .defaultRequest(get("/").with(cuentaJwt("prueba@grano.cl")).with(csrf())).build();
   }
 
   private ObjectNode producto(String nombre) {
@@ -174,5 +182,17 @@ class ProductoApiTest {
     api.perform(get("/v3/api-docs")).andExpect(status().isOk())
         .andExpect(jsonPath("$.paths['/api/productos'].get").exists())
         .andExpect(jsonPath("$.paths['/api/productos'].post").exists());
+  }
+  @Test
+  void ajusteDeStockGuardaMovimientoYLaGaleriaSeConserva() throws Exception {
+    ObjectNode datos = producto("Café con galería").put("admiteMolienda", true);
+    datos.putArray("galeria").add("/catalogo/brasil-detalle.png");
+    String id = crear(datos);
+    api.perform(patch("/api/v1/productos/{id}/stock", id).contentType(MediaType.APPLICATION_JSON).content("{\"stock\":7}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.stock").value(7))
+        .andExpect(jsonPath("$.galeria[0]").value("/catalogo/brasil-detalle.png"));
+    api.perform(get("/api/v1/productos/movimientos"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.productoId == '" + id + "' && @.nuevo == 7)].anterior").value(org.hamcrest.Matchers.hasItem(12)))
+        .andExpect(jsonPath("$[?(@.productoId == '" + id + "' && @.nuevo == 7)].responsable").value(org.hamcrest.Matchers.hasItem("prueba@grano.cl")));
   }
 }

@@ -68,6 +68,22 @@ public class Producto {
   @Size(max = 700000, message = "La imagen supera el tamaño admitido.")
   private String imagen;
 
+  // Las fotos adicionales se guardan junto al producto.
+  @jakarta.persistence.ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+  @jakarta.persistence.CollectionTable(name = "producto_galeria", joinColumns = @jakarta.persistence.JoinColumn(name = "producto_id"))
+  @jakarta.persistence.OrderColumn(name = "posicion")
+  @Column(length = 500)
+  @Size(max = 5)
+  private java.util.List<@Size(max = 500) String> galeria = new java.util.ArrayList<>();
+  private boolean admiteMolienda;
+  private boolean destacado;
+  public java.util.List<String> getGaleria() { return galeria; }
+  public void setGaleria(java.util.List<String> valor) { galeria = valor == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(valor); }
+  public boolean isAdmiteMolienda() { return admiteMolienda; }
+  public void setAdmiteMolienda(boolean valor) { admiteMolienda = valor; }
+  public boolean isDestacado() { return destacado; }
+  public void setDestacado(boolean valor) { destacado = valor; }
+
   public String getId() { return id; }
   public void setId(String id) { this.id = id; }
   public String getNombre() { return nombre; }

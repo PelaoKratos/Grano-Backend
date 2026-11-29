@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
+// Spring Data usa este repositorio para consultar y guardar registros.
 public interface PedidoRepository extends JpaRepository<Pedido, String> {
   Optional<Pedido> findByCompradorAndSolicitudId(String comprador, String solicitudId);
   List<Pedido> findByCompradorOrderByCreadoDesc(String comprador);

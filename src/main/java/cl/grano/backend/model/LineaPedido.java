@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 public class LineaPedido {
   public String id;
   public String nombre;
+  public String formato;
   public String categoria;
   @Column(precision = 10, scale = 0) public BigDecimal precio;
   public Integer cantidad;

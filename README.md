@@ -1,6 +1,6 @@
 # Backend de Grano: productos y cuentas
 
-Grano está organizado en cuatro APIs Spring Boot: general (8080), productos (8081), clientes (8082) y pedidos (8083). Comparten PostgreSQL y la sesión de usuario.
+Grano está organizado en cuatro APIs Spring Boot: general (8080), productos (8081), clientes (8082) y pedidos (8083). Comparten PostgreSQL y validan tokens JWT con la misma clave de firma. Cada API se ejecuta como un proceso independiente.
 
 ## Iniciar en Windows
 
@@ -21,7 +21,7 @@ mvn -f pom.xml package
 
 Las APIs quedan disponibles en los puertos 8080 a 8083. PostgreSQL reutiliza el volumen local que ya existía, así que no pierdes los productos que creaste antes. Cerrar Docker Desktop o las ventanas Java no borra los datos. H2 también se conserva como respaldo.
 
-PostgreSQL parte con una base vacía. Las cuentas de demostración se crean al iniciar si todavía no existen, pero los productos, cuentas nuevas, pedidos y mensajes que quedaron en H2 no se copian. H2 y sus archivos siguen conservados. Las credenciales incluidas son solo para desarrollo local y el puerto de PostgreSQL queda accesible únicamente desde este equipo; cámbialas antes de usar la configuración fuera del PC.
+El catálogo de muestra se agrega una sola vez al iniciar la API general. No reemplaza productos existentes ni repone el stock vendido. Las cuentas de demostración se crean al iniciar si todavía no existen, pero los productos, cuentas nuevas, pedidos y mensajes que quedaron en H2 no se copian. H2 y sus archivos siguen conservados. Las credenciales incluidas son solo para desarrollo local y el puerto de PostgreSQL queda accesible únicamente desde este equipo; cámbialas antes de usar la configuración fuera del PC.
 
 Los puertos se asignan así:
 
@@ -48,7 +48,7 @@ El registro público crea compradores aunque alguien cambie el campo `rol` en la
 
 Las contraseñas se guardan con BCrypt y no se devuelven en el JSON. El correo se normaliza a minúsculas; el RUT se valida con módulo 11 y no puede repetirse usando otro formato. El perfil se actualiza a partir del usuario de la sesión, sin aceptar que el formulario elija otra cuenta o cambie su rol.
 
-Al entrar, Spring guarda la sesión en el servidor y entrega una cookie `JSESSIONID` HttpOnly. React consulta `/api/auth/me` al recargar. La sesión vence tras 30 minutos sin actividad o al cerrar sesión. Reiniciar el backend termina las sesiones en memoria; las cuentas siguen en H2. Al cambiar la contraseña, un número de versión invalida las sesiones anteriores. La activación y los roles se consultan en la base en cada petición autenticada.
+Al iniciar sesión, el backend devuelve un JWT firmado y los datos públicos del usuario. React conserva el token por pestaña y consulta `/api/v1/auth/me` al recargar. La duración se configura mediante `GRANO_JWT_EXPIRATION`. Cambiar la contraseña invalida los tokens anteriores; la activación y los permisos se consultan en cada petición. Cerrar sesión en React elimina el token de esa pestaña.
 
 | Acción                                  | Acceso                          |
 | --------------------------------------- | ------------------------------- |
@@ -58,32 +58,38 @@ Al entrar, Spring guarda la sesión en el servidor y entrega una cookie `JSESSIO
 | Consultar o actualizar el perfil propio | Cualquier cuenta con sesión     |
 | Registrarse                             | Público, siempre como comprador |
 
-React envía las cookies con `credentials: "include"`. Antes de cada petición que modifica datos obtiene un token en `GET /api/auth/csrf` y lo manda como `X-CSRF-TOKEN`. Se pide uno nuevo porque Spring lo renueva al entrar y salir. No desactivamos CSRF. La configuración sigue el funcionamiento de [form login](https://docs.spring.io/spring-security/reference/6.5/servlet/authentication/passwords/form.html) y [protección CSRF](https://docs.spring.io/spring-security/reference/6.5/servlet/exploits/csrf.html) de Spring Security.
+React guarda el JWT en `sessionStorage` y envía `Authorization: Bearer <token>` en las peticiones protegidas. No utiliza cookies de sesión. El inicio genera una clave local en `data/jwt-secret.txt`, que Git excluye.
 
-Para probar con Postman, conserva las cookies entre peticiones:
+Para usar Postman o Swagger:
 
-1. Haz `GET /api/auth/csrf` y copia `token`.
-2. Haz `POST /api/auth/login`, con el encabezado `X-CSRF-TOKEN` y cuerpo **x-www-form-urlencoded** con `correo` y `contrasena`.
-3. Vuelve a pedir el token después del login y úsalo en las peticiones POST, PUT o DELETE.
-4. Haz `GET /api/auth/me` para verificar la cuenta y `POST /api/auth/logout` con token para salir.
+1. Envía `POST http://127.0.0.1:8080/api/v1/auth/login` con JSON: `{"correo":"admin@duocuc.cl","contrasena":"1234"}`.
+2. La respuesta entrega `token` y `usuario`; copia solo el token.
+3. En Swagger pulsa **Authorize** y pega el token. En Postman usa **Bearer Token**.
+4. `GET /api/v1/auth/me` devuelve la cuenta autenticada. Al salir, React elimina el token de la pestaña. Cambiar la clave o desactivar la cuenta invalida sus tokens anteriores.
 
-Login y logout los atienden los filtros de Spring Security; no aparecen como métodos del controlador en Swagger. Las consultas públicas se pueden probar directamente en Swagger. Las escrituras se prueban desde React o Postman con sesión y token.
+Swagger está disponible en cada API mediante `/swagger-ui/index.html`; su especificación está en `/v3/api-docs`.
 
-| Método     | Dirección            | Uso                                                  |
-| ---------- | -------------------- | ---------------------------------------------------- |
-| GET        | `/api/auth/csrf`     | Obtener token de seguridad                           |
-| POST       | `/api/auth/login`    | Entrar con correo y contraseña en formato formulario |
-| POST       | `/api/auth/logout`   | Cerrar la sesión                                     |
-| GET        | `/api/auth/me`       | Recuperar el perfil de la sesión                     |
-| POST       | `/api/auth/registro` | Crear comprador con nombre, correo, RUT y contraseña |
-| PUT        | `/api/auth/perfil`   | Guardar nombre, teléfono y dirección propios         |
-| POST       | `/api/auth/clave`    | Cambiar clave con `correo`, `actual` y `nueva`       |
-| GET / POST | `/api/usuarios`      | Listar o crear cuentas desde administración          |
-| PUT        | `/api/usuarios/{id}` | Editar una cuenta desde administración               |
+| Método | Ruta versionada | Uso |
+| --- | --- | --- |
+| POST | `/api/v1/auth/login` | Iniciar sesión con JSON |
+| POST | `/api/v1/auth/registro` | Crear comprador y devolver JWT |
+| GET | `/api/v1/auth/me` | Consultar la cuenta del token |
+| PUT | `/api/v1/auth/perfil` | Editar el perfil propio |
+| POST | `/api/v1/auth/clave` | Cambiar contraseña |
+| GET / POST | `/api/v1/usuarios` | Administrar cuentas, solo admin |
+| GET | `/api/v1/usuarios/buscar?consulta=...` | Buscar cliente por correo o RUT, solo personal |
+| GET / POST | `/api/v1/productos` | Consultar o crear productos |
+| PUT / DELETE | `/api/v1/productos/{id}` | Editar o quitar un producto, solo admin |
+| PATCH | `/api/v1/productos/{id}/stock` | Ajustar inventario, admin o vendedor |
+| GET | `/api/v1/productos/movimientos` | Consultar historial privado de stock |
+| GET | `/api/v1/productos/mas-vendidos` | Productos ordenados por unidades vendidas |
+| GET / POST | `/api/v1/pedidos` | Historial autorizado o nueva compra |
+| POST | `/api/v1/pedidos/venta` | Venta presencial, admin o vendedor |
+| PUT | `/api/v1/pedidos/{id}/estado` | Actualizar el estado, admin o vendedor |
 
 ## Probar el primer producto
 
-Desde React entra como administrador y abre **Administración → Productos**. En Postman puedes usar `POST /api/productos` con sesión de administrador, el token CSRF actual y este cuerpo JSON:
+Desde React entra como administrador y abre **Administración → Productos**. En Postman puedes usar `POST /api/productos` con el token Bearer de administrador y este cuerpo JSON:
 
 ```json
 {
@@ -115,7 +121,7 @@ Los errores devuelven un objeto con `mensaje`. Una validación de campos añade 
 
 - **400:** datos incompletos, JSON inválido, stock negativo o fraccionario, precios que no corresponden.
 - **401:** necesitas iniciar sesión o la sesión terminó.
-- **403:** el rol no tiene permiso o falta el token CSRF correcto.
+- **403:** el usuario autenticado no tiene permiso para esa acción.
 - **404:** no existe el producto solicitado.
 - **409:** otro producto tiene el mismo nombre, sin distinguir mayúsculas y después de quitar espacios de los extremos.
 
@@ -196,7 +202,7 @@ Se pueden configurar estas variables al iniciar:
 | `GRANO_DB_PASSWORD`      | Vacío, para esta base local                   |
 | `GRANO_FRONTEND_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` |
 
-El backend se inicia accesible solo desde el equipo local. Ya comprueba sesiones y permisos; AWS queda para una etapa posterior. CORS acepta cookies y el encabezado CSRF desde los orígenes indicados. Las cuentas públicas de práctica se crean con `GRANO_CUENTAS_DEMO=true`; ponerlo en `false` evita nuevas creaciones, pero no elimina cuentas existentes.
+El backend escucha en el equipo local y valida JWT y permisos. CORS permite los orígenes configurados y el encabezado Authorization, sin cookies. AWS queda para una etapa posterior. `GRANO_CUENTAS_DEMO=false` evita crear nuevas cuentas de práctica; no elimina las existentes.
 
 ## Cómo se reparte el código
 
@@ -244,7 +250,7 @@ Desde la raíz ejecuta `npm run dev:backend` mientras este servidor está encend
 
 El catálogo empieza vacío; agrega productos desde administración. Las cuentas se guardan en H2 junto con los productos. El modo local anterior sigue disponible con `npm run dev`. El modo conectado conserva el carrito en una clave separada del navegador, sin guardar contraseñas ni la lista de usuarios. No importamos automáticamente las cuentas o el catálogo anteriores.
 
-Vite usa `VITE_API_URL=/api` y un proxy hacia `http://127.0.0.1:8080`. Así el navegador mantiene las cookies en el mismo origen al abrir con localhost o 127.0.0.1. Para publicar habrá que configurar también el proxy `/api` del alojamiento.
+Vite usa `VITE_API_URL=/api` y distribuye las peticiones entre los puertos 8080, 8081, 8082 y 8083 según el recurso. Para publicar, el alojamiento deberá configurar esos destinos y el acceso por HTTPS.
 
 El perfil PostgreSQL usa el driver oficial de JDBC y la imagen oficial `postgres:17-alpine`. Las pruebas del backend continúan con H2 temporal; no es necesario iniciar Docker para ejecutarlas. Para despliegue en AWS habrá que definir credenciales seguras y migraciones versionadas.
 

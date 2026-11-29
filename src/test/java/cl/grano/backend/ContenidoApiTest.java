@@ -24,6 +24,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class ContenidoApiTest {
   @Autowired MockMvc api;
+  @Autowired cl.grano.backend.config.JwtService tokens;
+  private org.springframework.test.web.servlet.request.RequestPostProcessor cuentaJwt(String correo) {
+    return peticion -> {
+      peticion.addHeader("Authorization", "Bearer " + tokens.crear(usuarios.findByCorreo(correo).orElseThrow()));
+      return peticion;
+    };
+  }
+
   @Autowired ObjectMapper json;
   @Autowired ProductoRepository productos;
   @Autowired CategoriaRepository categorias;
@@ -53,7 +61,7 @@ class ContenidoApiTest {
         .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
   }
   private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder nombre(String metodo, String ruta, String nombre) {
-    return (metodo.equals("POST") ? post(ruta) : put(ruta)).with(user("admin@grano.cl")).with(csrf())
+    return (metodo.equals("POST") ? post(ruta) : put(ruta)).with(cuentaJwt("admin@grano.cl")).with(csrf())
         .contentType(MediaType.APPLICATION_JSON).content(json.createObjectNode().put("nombre", nombre).toString());
   }
 
@@ -78,8 +86,8 @@ class ContenidoApiTest {
 
   @Test
   void noEliminaCategoriasUsadasYNuncaResucitaLasEliminadas() throws Exception {
-    api.perform(delete("/api/categorias/cafe").with(user("admin@grano.cl")).with(csrf())).andExpect(status().isConflict());
-    api.perform(delete("/api/categorias/accesorios").with(user("admin@grano.cl")).with(csrf())).andExpect(status().isNoContent());
+    api.perform(delete("/api/categorias/cafe").with(cuentaJwt("admin@grano.cl")).with(csrf())).andExpect(status().isConflict());
+    api.perform(delete("/api/categorias/accesorios").with(cuentaJwt("admin@grano.cl")).with(csrf())).andExpect(status().isNoContent());
     servicio.inicializar();
     api.perform(get("/api/categorias/accesorios")).andExpect(status().isNotFound());
   }
@@ -96,35 +104,34 @@ class ContenidoApiTest {
   void soloAdminModificaCategoriasYElProductoExigeUnaExistente() throws Exception {
     api.perform(post("/api/categorias").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Nueva\"}")).andExpect(status().isUnauthorized());
     for (String rol : List.of("comprador", "vendedor")) {
-      api.perform(post("/api/categorias").with(user(rol + "@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+      api.perform(post("/api/categorias").with(cuentaJwt(rol + "@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
           .content("{\"nombre\":\"Nueva\"}")).andExpect(status().isForbidden());
     }
     String cuerpo = "{\"nombre\":\"Otro café\",\"categoria\":\"No existe\",\"descripcion\":\"Prueba\",\"detalle\":\"Bolsa\",\"precio\":10000,\"stock\":1}";
-    api.perform(post("/api/productos").with(user("admin@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isBadRequest());
+    api.perform(post("/api/productos").with(cuentaJwt("admin@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isBadRequest());
   }
 
   @Test
   void visitanteEnviaMensajePeroNoPuedeLeerLaBandeja() throws Exception {
     String id = crearMensaje();
     api.perform(get("/api/mensajes")).andExpect(status().isUnauthorized());
-    api.perform(get("/api/mensajes/{id}", id).with(user("admin@grano.cl"))).andExpect(status().isOk())
+    api.perform(get("/api/mensajes/{id}", id).with(cuentaJwt("admin@grano.cl"))).andExpect(status().isOk())
         .andExpect(jsonPath("$.estado").value("Nuevo")).andExpect(jsonPath("$.fecha").value(org.hamcrest.Matchers.not("1999")));
     for (String rol : List.of("comprador", "vendedor")) {
-      api.perform(get("/api/mensajes").with(user(rol + "@grano.cl"))).andExpect(status().isForbidden());
-      api.perform(put("/api/mensajes/{id}/leido", id).with(user(rol + "@grano.cl")).with(csrf())).andExpect(status().isForbidden());
+      api.perform(get("/api/mensajes").with(cuentaJwt(rol + "@grano.cl"))).andExpect(status().isForbidden());
+      api.perform(put("/api/mensajes/{id}/leido", id).with(cuentaJwt(rol + "@grano.cl")).with(csrf())).andExpect(status().isForbidden());
     }
   }
 
   @Test
   void cuentaAutenticadaUsaSuIdentidadRealEnContacto() throws Exception {
-    api.perform(post("/api/mensajes").with(user("comprador@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(contacto()))
+    api.perform(post("/api/mensajes").with(cuentaJwt("comprador@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(contacto()))
         .andExpect(status().isCreated()).andExpect(jsonPath("$.nombre").value("Cuenta comprador"))
         .andExpect(jsonPath("$.correo").value("comprador@grano.cl"));
   }
 
   @Test
-  void validaNombreCorreoTextoYCsrf() throws Exception {
-    api.perform(post("/api/mensajes").contentType(MediaType.APPLICATION_JSON).content(contacto())).andExpect(status().isForbidden());
+  void validaNombreCorreoYTexto() throws Exception {
     for (String cuerpo : List.of(contacto().replace("visita@grano.cl", "correo-mal"), contacto().replace("Visita", " "),
         contacto().replace("Quiero consultar por un café.", " "), contacto().replace("Quiero consultar por un café.", "a".repeat(501)))) {
       api.perform(post("/api/mensajes").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isBadRequest());
@@ -135,19 +142,19 @@ class ContenidoApiTest {
   @Test
   void marcaPorIdAunqueLlegueOtroMensajeYPermiteRepetirLaMarca() throws Exception {
     String primero = crearMensaje(), segundo = crearMensaje();
-    for (int intento = 0; intento < 2; intento++) api.perform(put("/api/mensajes/{id}/leido", primero).with(user("admin@grano.cl")).with(csrf()))
+    for (int intento = 0; intento < 2; intento++) api.perform(put("/api/mensajes/{id}/leido", primero).with(cuentaJwt("admin@grano.cl")).with(csrf()))
         .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("Leído"));
     assertEquals("Leído", mensajes.findById(primero).orElseThrow().estado); assertEquals("Nuevo", mensajes.findById(segundo).orElseThrow().estado);
-    api.perform(put("/api/mensajes/no-existe/leido").with(user("admin@grano.cl")).with(csrf())).andExpect(status().isNotFound());
+    api.perform(put("/api/mensajes/no-existe/leido").with(cuentaJwt("admin@grano.cl")).with(csrf())).andExpect(status().isNotFound());
   }
 
   @Test
   void renombrarNoAlteraLaCategoriaHistoricaDelPedido() throws Exception {
     String cuerpo = "{\"solicitudId\":\"" + UUID.randomUUID() + "\",\"resultadoPago\":\"aprobado\",\"productos\":[{\"id\":\"cafe-prueba\",\"cantidad\":1}],\"entrega\":{\"nombre\":\"Cliente\",\"correo\":\"cliente@grano.cl\",\"telefono\":\"912345678\",\"metodo\":\"retiro\"}}";
-    String id = json.readTree(api.perform(post("/api/pedidos").with(user("comprador@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+    String id = json.readTree(api.perform(post("/api/pedidos").with(cuentaJwt("comprador@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
         .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
     api.perform(nombre("PUT", "/api/categorias/cafe", "Orígenes")).andExpect(status().isOk());
-    api.perform(get("/api/pedidos/{id}", id).with(user("comprador@grano.cl"))).andExpect(status().isOk())
+    api.perform(get("/api/pedidos/{id}", id).with(cuentaJwt("comprador@grano.cl"))).andExpect(status().isOk())
         .andExpect(jsonPath("$.productos[0].categoria").value("Café en grano"));
     assertEquals(4, productos.findById("cafe-prueba").orElseThrow().getStock());
   }
@@ -156,10 +163,10 @@ class ContenidoApiTest {
   void crearProductoYEliminarSuCategoriaAlMismoTiempoNoDejaProductosHuerfanos() throws Exception {
     ExecutorService ejecutor = Executors.newFixedThreadPool(2); CountDownLatch inicio = new CountDownLatch(1);
     try {
-      Future<Integer> crear = ejecutor.submit(() -> { inicio.await(); return api.perform(post("/api/productos").with(user("admin@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+      Future<Integer> crear = ejecutor.submit(() -> { inicio.await(); return api.perform(post("/api/productos").with(cuentaJwt("admin@grano.cl")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
           .content("{\"nombre\":\"Taza\",\"categoria\":\"Accesorios\",\"descripcion\":\"Taza\",\"detalle\":\"Cerámica\",\"precio\":5000,\"stock\":1}"))
           .andReturn().getResponse().getStatus(); });
-      Future<Integer> borrar = ejecutor.submit(() -> { inicio.await(); return api.perform(delete("/api/categorias/accesorios").with(user("admin@grano.cl")).with(csrf())).andReturn().getResponse().getStatus(); });
+      Future<Integer> borrar = ejecutor.submit(() -> { inicio.await(); return api.perform(delete("/api/categorias/accesorios").with(cuentaJwt("admin@grano.cl")).with(csrf())).andReturn().getResponse().getStatus(); });
       inicio.countDown(); int resultadoCrear = crear.get(10, TimeUnit.SECONDS), resultadoBorrar = borrar.get(10, TimeUnit.SECONDS);
       assertTrue((resultadoCrear == 201 && resultadoBorrar == 409) || (resultadoCrear == 400 && resultadoBorrar == 204));
       assertEquals(productos.existsByCategoria("Accesorios"), categorias.existsById("accesorios"));
